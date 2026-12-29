@@ -1,0 +1,5 @@
+# 示例: prompt 分割不出来时, 用标注图做视觉示例.
+arm: left
+exemplar:
+  image: ref.jpg         # 标注图 (tools/annotate_box.py 在上面拖框)
+  annotation: ref.json   # 标注工具的输出, 框在里面

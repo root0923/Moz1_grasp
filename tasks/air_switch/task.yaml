@@ -1,0 +1,7 @@
+# 第一个任务: 空气开关. 路径 tasks/air_switch/, 命令里 --task air_switch
+arm: left                    # left | right, 一个任务只用一条臂; 换臂就改这里
+prompt: "circuit breaker"    # SAM3 文本提示词 ("air switch" 效果差, 见 README)
+# instance_idx: 0            # 画面里有多个目标时取第几个 (从 0 数); 不写 = 置信度最高的
+# mask_dilate_px: 3          # mask 向外扩几个像素, 补回边缘深度点; 不写 = 0 不扩
+# icp_voxel_size: 0.005      # 配准体素 (m)
+# voxel_leaf_size: 0.0025    # 预处理体素 (m)

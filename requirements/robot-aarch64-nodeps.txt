@@ -1,0 +1,13 @@
+# 机器人上不带依赖 (--no-deps) 安装的轮子, 由 fetch_wheels.sh 下载, deploy.py install 安装.
+#
+# SBSA 版 torch 的 libtorch_cpu.so / libtorch_python.so 链接了 NVPL 和 cuDSS,
+# 而 JetPack 7 的系统 CUDA 里没有这几个库: import torch 会报
+#   libnvpl_lapack_lp64_gomp.so.0: cannot open shared object file
+# 这几个包在 PyPI 上各自声明了一整套 nvidia-cublas 之类的 CUDA 依赖, 机器人用的是系统的, 所以不带依赖装.
+
+# 版本与 torch 2.10 同期 (2025-11); lp64 = 32 位整数索引, gomp = OpenMP 多线程
+nvpl-blas==0.5.0.1
+nvpl-lapack==0.3.2
+
+# CUDA 13.0 配套的 cuDSS 版本. torch 只是把它列为必需库, 这套流程里并不调用
+nvidia-cudss-cu13==0.7.1.6

@@ -1,0 +1,5 @@
+{
+  "image": "test/test2.jpeg",
+  "box_xywh": [132, 91, 204, 266],
+  "box_xyxy": [132, 91, 336, 357]
+}

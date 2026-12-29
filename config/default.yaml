@@ -1,0 +1,29 @@
+# Moz1 视觉抓取流程的全局参数. 相对路径以 grasp_ws/ 为基准.
+sam3:
+  ckpt: ../../models/sam3.pt   # 机器人上即 ~/jezetek_ws/models/sam3.pt
+  conf: 0.5
+
+camera:
+  serial: null        # 只接一个相机时留空; 接多个时填序列号
+  width: 0            # 彩色流分辨率, 0 = 用设备默认流配置
+  height: 0
+  fps: 0
+  warmup_frames: 30   # 启动后丢弃的帧数, 等自动曝光稳定
+
+cloud:
+  icp_voxel_size: 0.005     # m, FPFH 半径 + RANSAC 距离阈值
+  voxel_leaf_size: 0.0025   # m, 预处理体素降采样边长
+
+motion:
+  max_lin_speed: 0.10          # m/s
+  max_ang_speed_deg: 45        # deg/s
+  max_joint_speed: 0.35        # rad/s
+  min_duration: 2.0            # s
+  settle_time: 0.5             # s, 运动结束后等稳再读位姿
+  max_tracking_err: 0.05       # m, 流式过程中末端落后设定值超过此值则中止
+  max_joint_tracking_err: 0.30 # rad, 同上 (关节运动)
+  track_check_period: 0.1      # s, 多久比对一次实际位姿与设定值
+  pos_tol: 0.005               # m, 到位判定
+  ang_tol_deg: 3.0
+  joint_tol_deg: 3.0
+  gripper_duration: 1.5        # s, 夹爪设定值持续下发的时间
