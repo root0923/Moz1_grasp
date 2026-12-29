@@ -76,6 +76,15 @@ python3 tools/deploy.py all             以上四步
    `{"calibration_result": {"transform": ...}}`。标定过程中记录机器人位姿用
    `bash run.sh pose --arm left --out poses/01.npy`。
 
+   **用 Moz1 SDK + 网口相机自动采集和求解**（棋盘格：6×8 内角点，方格 25mm）：
+   ```bash
+   bash run.sh tools/handeye_collect.py --arm left   # 交互: 输入位姿(x,y,z m + rx,ry,rz rad)移动 / 回车拍照 / d 撤销 / q 退出
+   bash run.sh tools/handeye_solve.py --arm left     # 离线求解 -> calib/hand_eye_left.json (T_flange_cam, 米)
+   ```
+   采集的图片和 `poses.json` 存在 `calib/handeye_data_<arm>/`。求解输出就是
+   `{"T_flange_cam": ...}` 格式，与本项目直接兼容。`handeye_solve.py` 只依赖 numpy + opencv，
+   笔记本上也能跑（`PYTHONPATH=. python3 tools/handeye_solve.py --data ... --out ...`）。
+
 2. **任务配置** `tasks/<name>/task.yaml`：
 
    ```yaml
