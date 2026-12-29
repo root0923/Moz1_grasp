@@ -192,6 +192,31 @@ class RemoteSegmenter:
         return SegResult(masks=masks.copy(), boxes=boxes.copy(), scores=scores.copy())
 
 
+def _rot180(rgb: np.ndarray) -> np.ndarray:
+    return np.ascontiguousarray(rgb[::-1, ::-1])
+
+
+def _unrot180(result: SegResult) -> SegResult:
+    h, w = result.masks.shape[1:]
+    x0, y0, x1, y1 = (result.boxes[:, i].copy() for i in range(4))
+    boxes = np.column_stack([w - 1 - x1, h - 1 - y1, w - 1 - x0, h - 1 - y0])
+    return SegResult(masks=np.ascontiguousarray(result.masks[:, ::-1, ::-1]),
+                     boxes=boxes.astype(result.boxes.dtype), scores=result.scores)
+
+
+class Flip180Segmenter:
+    """相机上下颠倒安装时用: 目标图转 180° 再分割, 结果转回原图坐标, 下游不用改."""
+
+    def __init__(self, seg):
+        self._seg = seg
+
+    def inference(self, rgb: np.ndarray, prompt: str) -> SegResult:
+        return _unrot180(self._seg.inference(_rot180(rgb), prompt))
+
+    def inference_exemplar(self, target_rgb: np.ndarray, ref_rgb: np.ndarray, box_xywh) -> SegResult:
+        return _unrot180(self._seg.inference_exemplar(_rot180(target_rgb), ref_rgb, box_xywh))
+
+
 def server_status(host: str = SERVER_HOST, port: int = SERVER_PORT):
     """分割服务的状态: None 没在跑; STATUS_LOADING 正在加载模型; STATUS_OK 就绪; STATUS_ERROR 模型加载失败."""
     try:

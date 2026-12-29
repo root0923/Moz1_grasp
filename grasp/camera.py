@@ -3,6 +3,8 @@
 一帧 (CameraFrame) 给出 RGB、深度、逐像素点云, 三者都按彩色图像的像素网格对齐:
 深度用 SDK 的 AlignFilter 对齐到彩色, 点云用 SDK 的 PointCloudFilter 生成 (含畸变校正).
 坐标系是彩色相机的光学系: x 向右, y 向下, z 向前.
+
+相机是网口版, 按 IP 连 (ctx.create_net_device); 地址和端口来自 config 的 camera.ip / camera.port.
 """
 from __future__ import annotations
 
@@ -12,10 +14,9 @@ import numpy as np
 
 from grasp.types import CameraIntrinsics
 
-UDEV_HINT = (
-    "检查相机 USB 是否接好. 首次使用要在机器人上装一次 udev 规则 (需要 sudo):\n"
-    "  python3 $(python3 -c 'import pyorbbecsdk, os; print(os.path.dirname(pyorbbecsdk.__file__))')"
-    "/shared/setup_env.py"
+HINT = (
+    "检查网口相机: config 里 camera 下的 ip / port 是否是相机的地址, 相机和机器人是否在同一网段, "
+    "机器人上能否 ping 通; 相机刚上电或刚改过地址时等几秒再试"
 )
 
 
@@ -28,11 +29,11 @@ class CameraFrame:
 
 
 class OrbbecCamera:
-    """用法: with OrbbecCamera(...) as cam: frame = cam.capture()"""
+    """用法: with OrbbecCamera(ip) as cam: frame = cam.capture()"""
 
-    def __init__(self, serial: str | None = None, width: int = 0, height: int = 0, fps: int = 0,
+    def __init__(self, ip: str, port: int = 8090, width: int = 0, height: int = 0, fps: int = 0,
                  warmup_frames: int = 30, timeout_ms: int = 1000):
-        self.serial = serial
+        self.ip, self.port = ip, port
         self.width, self.height, self.fps = width, height, fps
         self.warmup_frames = warmup_frames
         self.timeout_ms = timeout_ms
@@ -44,8 +45,8 @@ class OrbbecCamera:
         self._ob = ob
         try:
             ctx = ob.Context()
-            device = ctx.get_device_by_serial_number(self.serial) if self.serial else None
-            self.pipeline = ob.Pipeline(device) if device is not None else ob.Pipeline()
+            device = ctx.create_net_device(self.ip, self.port)
+            self.pipeline = ob.Pipeline(device)
 
             color_list = self.pipeline.get_stream_profile_list(ob.OBSensorType.COLOR_SENSOR)
             color_profile = color_list.get_video_stream_profile(self.width, self.height, ob.OBFormat.RGB, self.fps)
@@ -61,14 +62,14 @@ class OrbbecCamera:
             self.pipeline.start(config)
         except Exception as e:
             self.pipeline = None
-            raise RuntimeError(f"Orbbec 相机启动失败: {e}\n{UDEV_HINT}") from e
+            raise RuntimeError(f"Orbbec 相机启动失败: {e}\n{HINT}") from e
 
         self.align = ob.AlignFilter(align_to_stream=ob.OBStreamType.COLOR_STREAM)
         self.points = ob.PointCloudFilter()
         self.points.set_create_point_format(ob.OBFormat.POINT)
 
         info = self.pipeline.get_device().get_device_info()
-        print(f"[camera] {info.get_name()} (serial {info.get_serial_number()})")
+        print(f"[camera] {info.get_name()} (ip {self.ip}, serial {info.get_serial_number()})")
         print(f"[camera] 彩色 {color_profile.get_width()}x{color_profile.get_height()}"
               f"@{color_profile.get_fps()}fps, 深度 {depth_profile.get_width()}x{depth_profile.get_height()}"
               f"@{depth_profile.get_fps()}fps")

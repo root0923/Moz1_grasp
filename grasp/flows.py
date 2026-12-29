@@ -26,14 +26,15 @@ def make_camera(cfg):
     from grasp.camera import OrbbecCamera
 
     c = cfg.camera
-    return OrbbecCamera(serial=c.serial, width=c.width, height=c.height, fps=c.fps,
+    return OrbbecCamera(ip=c.ip, port=c.port, width=c.width, height=c.height, fps=c.fps,
                         warmup_frames=c.warmup_frames)
 
 
 def make_segmenter(cfg):
     """分割器: 常驻服务就绪就连它 (省掉每次十几秒的模型加载), 否则在本进程里加载模型."""
     from grasp.segment import (
-        STATUS_ERROR, STATUS_LOADING, STATUS_OK, RemoteSegmenter, Sam3Segmenter, SERVER_PORT, server_status,
+        STATUS_ERROR, STATUS_LOADING, STATUS_OK, Flip180Segmenter, RemoteSegmenter, Sam3Segmenter, SERVER_PORT,
+        server_status,
     )
 
     ckpt = ROOT / cfg.sam3.ckpt
@@ -43,14 +44,19 @@ def make_segmenter(cfg):
     status = server_status()
     if status == STATUS_OK:
         print(f"[sam3] 使用常驻服务 (127.0.0.1:{SERVER_PORT})")
-        return RemoteSegmenter()
-    why = {
-        STATUS_LOADING: "常驻服务还在加载模型",
-        STATUS_ERROR: "常驻服务的模型没加载成功 (看它的日志)",
-    }.get(status, "没有常驻服务")
-    hint = "稍等它就绪" if status == STATUS_LOADING else "可以先起: bash run.sh serve &"
-    print(f"[sam3] {why}, 本次在本进程加载模型 ({hint})")
-    return Sam3Segmenter(ckpt, cfg.sam3.conf)
+        seg = RemoteSegmenter()
+    else:
+        why = {
+            STATUS_LOADING: "常驻服务还在加载模型",
+            STATUS_ERROR: "常驻服务的模型没加载成功 (看它的日志)",
+        }.get(status, "没有常驻服务")
+        hint = "稍等它就绪" if status == STATUS_LOADING else "可以先起: bash run.sh serve &"
+        print(f"[sam3] {why}, 本次在本进程加载模型 ({hint})")
+        seg = Sam3Segmenter(ckpt, cfg.sam3.conf)
+    if cfg.camera.flip180:
+        print("[seg] 相机上下颠倒安装: 送分割前把图转 180°, 结果转回原图坐标")
+        return Flip180Segmenter(seg)
+    return seg
 
 
 def make_run_dir(task_dir: Path) -> Path:

@@ -3,9 +3,13 @@
 做模板 → 示教 → 执行，
 核心公式 `T_target = T_base_grasp @ T_correction`。
 
-更新: SAM3输入prompts单帧分割
+更新: SAM3输入prompts单帧分割, 对难分割的物体,可以用人工标注提示
 
 手腕相机奥比中光Gemini 335Le, 相机sdk:https://gitee.com/orbbecdeveloper/OrbbecSDK_v2, 机器人上通过python库安装
+
+相机是**网口版**: 地址 `172.16.1.10`（和机器人 `eth5 = 172.16.1.30` 同网段），在 `config/default.yaml` 的
+`camera.ip` / `camera.port` 里配置。`camera.flip180: true` 表示相机上下颠倒安装：送分割前把图转 180°，
+分割出的 mask / 框再转回原图坐标，后面的点云和位姿计算不用改；相机正过来装之后把它改成 `false`。
 
 
 
@@ -61,29 +65,18 @@ python3 tools/deploy.py all             以上四步
 | `wheelhouse/grasp/` | 离线轮子 |
 | `models/sam3.pt` | SAM3 权重 |
 
-`~/jezetek_ws/` 之外，这套流程只在系统里多写过一个文件：装相机 udev 规则时的
-`/etc/udev/rules.d/99-obsensor-libusb.rules`。**还机前**删掉 `~/jezetek_ws/`，再用上面那条命令加 `--uninstall`
-把它撤掉（或直接删这个文件）。
+`~/jezetek_ws/` 之外，这套流程没有往系统里写过文件（USB 相机的 udev 规则没装过，2026-12-29 确认
+`/etc/udev/rules.d/99-obsensor-libusb.rules` 不存在）。**还机前**删掉 `~/jezetek_ws/` 即可。
 
 ## 首次使用
 
-1. **相机 udev 规则**（一次性，让普通用户不用 root 就能打开相机；相机接上后做）：
-
-   ```bash
-   OB_SHARED=~/jezetek_ws/envs/mozsdk/lib/python3.12/site-packages/pyorbbecsdk/shared
-   python3 $OB_SHARED/setup_env.py --check     # 只查看, 不改任何东西
-   sudo python3 $OB_SHARED/setup_env.py        # 安装: 写 /etc/udev/rules.d/99-obsensor-libusb.rules 并重载 udev
-   ```
-
-   装完拔插一次相机。
-
-2. **手眼标定**：把外部标定的结果放到 `calib/hand_eye_left.json`（或 `hand_eye_right.json`），
+1. **手眼标定**：把外部标定的结果放到 `calib/hand_eye_left.json`（或 `hand_eye_right.json`），
    内容是 `{"T_flange_cam": [[...4 行...]]}`，4x4，表示相机光学系 → 法兰系的变换
    （`p_flange = T_flange_cam @ p_cam`）。也接受 `.npy`，以及 manip_ws 那套标定工具输出的
    `{"calibration_result": {"transform": ...}}`。标定过程中记录机器人位姿用
    `bash run.sh pose --arm left --out poses/01.npy`。
 
-3. **任务配置** `tasks/<name>/task.yaml`：
+2. **任务配置** `tasks/<name>/task.yaml`：
 
    ```yaml
    arm: left                 # left | right, 一个任务只用一条臂
@@ -161,20 +154,14 @@ bash run.sh run --task <name>
 
 ### SAM3 常驻服务（省掉每次加载模型的十几秒）
 
-`template` / `teach` / `run` 每条都是独立进程，默认各自加载一遍 SAM3 模型（机器人上约 **16 s**）。
-把模型放进一个常驻服务，之后每条命令直接连它，**拿到分割器只要 0 s**，推理速度不变：
+加载一遍 SAM3 模型机器人上约 **16 s**。
+把模型放进一个常驻服务，之后每条命令直接连它：
 
 | | 不用服务 | 用服务 |
 |---|---|---|
 | 每条命令拿分割器 | 15.7 s | 0.00 s（只付一次） |
 | 文本分割（1920×1200，稳态） | 0.27 s | 0.25 s（含传输） |
 | 示例图分割（稳态） | ~0.25–0.29 s | ~0.25–0.29 s（含传输） |
-
-两种方式的分割结果逐像素相同（2026-12-29 在机器人上实测）。
-
-**关于"第一次要 1 秒"**：模型加载后的**第一次**推理要 ~1 s（CUDA kernel 首次加载），之后每次
-~0.25 s。文本提示和示例图提示的稳态速度**一样**（分段计时：图像编码 ~167 ms + 提示与解码 ~60 ms），
-示例图的拼接并不会让它变慢。
 
 服务启动时会**自己先热身一次**（加载 16 s + 热身 1 s，然后才打印"就绪"），所以走服务时你的**第一个
 请求就是稳态耗时**（实测 302 ms）。不用服务则每条命令都要付 16 s 加载 + 1 s 冷启动。
@@ -187,13 +174,7 @@ bash run.sh run --task <name>
 pkill -f "grasp serve"       # 不用了就停 (它一直占着显存)
 ```
 
-- **服务没起也能用**：命令会自动在本进程里加载模型，只是多等十几秒，并提示怎么起服务。
-  服务"正在加载"或"加载失败"时同样自动退回，不会卡住。
-- 服务只监听本机 `127.0.0.1:28765`（`grasp/segment.py` 顶部可改），一次处理一个请求，
-  多个命令同时来就排队。
-- 服务在跑时，改了**代码**不用重启服务（客户端每次新建连接）；改了**模型权重或 conf** 才需要重启。
-- 重复启动会提示"已经在跑"，不会起第二份。
-- 实测对比：`bash run.sh tests/bench_server.py`（需要服务已在跑）。
+服务在跑时，改了**代码**不用重启服务（客户端每次新建连接）；改了**模型权重或 conf** 才需要重启。
 
 ## 约定
 
@@ -266,7 +247,7 @@ bash run.sh gripper --arm left --pos 0.0
 | teach-record 读取链路 | 通过（2026-12-28 用占位任务验证过"读位姿 → 算 T_correction → 存盘"，该任务已删除） |
 | 示例图分割（exemplar） | 笔记本上与 `test_sam3_boxprompt.py` 逐像素一致（安全笔 4 张目标图）；机器人 Thor 上通过，稳态 ~0.25–0.29 s / 次，与文本提示同速 |
 | SAM3 常驻服务（serve） | 机器人上通过：结果与进程内加载逐像素一致，拿分割器 15.7 s → 0 s；服务没起 / 加载中都能自动退回 |
-| Orbbec 相机 | **未测**，相机还没接到机器人 |
+| Orbbec 网口相机（Gemini 335Le，`172.16.1.10`） | 机器人上出图通过（2026-12-29）：RGB / 深度 / 点云对齐；`template` / `teach` / `run` 全流程还没用这台相机跑过 |
 
 自检：机器人上 `python3 tools/selftest.py`（不产生运动）、`bash run.sh tests/test_exemplar.py`（示例图分割）、
 `bash run.sh tests/test_seg_server.py`（分割服务的协议，不加载模型）；
