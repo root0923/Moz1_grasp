@@ -383,6 +383,8 @@ def register_template_to_scene(
 
     T_ransac = ransac_registration(template_pp, scene_pp, voxel_size)
     print(f"after RANSAC:\n{T_ransac}")
+    ransac_mean_dist, ransac_inlier_ratio = registration_quality(T_ransac, template_cloud, scene_cloud)
+    print(f"RANSAC 精度: 平均最近邻距离 {ransac_mean_dist * 1000:.2f} mm, 配准率 {ransac_inlier_ratio:.2f}")
 
     T_icp = icp_refine(template_pp, scene_pp, T_ransac)
     print(f"after ICP:\n{T_icp}")

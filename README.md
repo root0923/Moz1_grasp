@@ -84,6 +84,8 @@ python3 tools/deploy.py all             以上四步
    采集的图片和 `poses.json` 存在 `calib/handeye_data_<arm>/`。求解输出就是
    `{"T_flange_cam": ...}` 格式，与本项目直接兼容。`handeye_solve.py` 只依赖 numpy + opencv，
    笔记本上也能跑（`PYTHONPATH=. python3 tools/handeye_solve.py --data ... --out ...`）。
+   采集前先确认相机能出图：`bash run.sh tools/camera_snap.py` 拍一帧，彩色图、深度图和点云存到 `snapshots/`
+   （不动机器人，不需要控制权）。
 
 2. **任务配置** `tasks/<name>/task.yaml`：
 
@@ -93,7 +95,10 @@ python3 tools/deploy.py all             以上四步
    instance_idx: null        # 画面里有多个时取第几个 (从 0 数); null = 置信度最高的
    ```
 
-   可选：`mask_dilate_px`、`icp_voxel_size`、`voxel_leaf_size`、`hand_eye`（换标定文件路径）。
+   可选：`mask_dilate_px`、`icp_voxel_size`、`voxel_leaf_size`、`hand_eye`（换标定文件路径）、
+   `gripper_close`（执行时闭合夹爪到的开度，米；不写 = 执行时不闭合夹爪）、
+   `target_dy` / `target_dz`（目标末端位姿沿 base 系 y / z 的偏移，米）、
+   `post_close_dz`（闭合夹爪后沿 base 系 z 的移动量，米，0 = 不动）。
 
    **prompt 分割不出来时，改用示例图**（见下一节）：
 
@@ -150,9 +155,13 @@ bash run.sh teach --task <name>
 # 3. 用平板把臂挪到抓取时想要的末端位姿, 然后记录 (只读, 平板连着也行)
 bash run.sh teach-record --task <name>
 
-# 4. 执行: 回拍照位 -> 拍照 -> 估物体位姿 -> 移到目标末端位姿 -> 回拍照位
+# 4. 执行: 回拍照位 -> 拍照 -> 估物体位姿 -> 移到目标末端位姿 -> 闭合夹爪 -> 回拍照位
 bash run.sh run --task <name>
+bash run.sh run --task <name> --no-enter   # 全程不回车确认, 自动连续执行 (Ctrl+C 仍可中止)
 ```
+
+`task.yaml` 里写了 `gripper_close` 时，到目标末端位姿后会多一步"闭合夹爪"（同样回车确认），开度就是这个值；
+没写就没有这一步。
 
 示教拆成两步，是因为平板和 SDK 不能同时持有控制权：`teach` 结束时会释放控制权让平板能接管，
 `teach-record` 只读 ROS 话题，不需要 SDK。两步之间物体和底盘不要动。
@@ -231,6 +240,7 @@ bash ~/jezetek_ws/scripts/run_traj_demo.sh hang 10
 bash ~/jezetek_ws/scripts/check_gripper_init.sh     # GRIPPER-INIT-OK 才能用夹爪
 
 # 用前上电 (已上电的单元自动跳过):
+source ~/ros_interface-v2.1.1.3/install/local_setup.bash
 bash ~/jezetek_ws/scripts/power_on_arms.sh
 
 # 平板断开, 然后随便开合:

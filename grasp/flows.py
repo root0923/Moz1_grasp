@@ -17,8 +17,14 @@ from grasp.config import ROOT, TASKS_DIR, load_task
 from grasp.transforms import format_pose, load_matrix, pose_delta, save_transform
 
 
+_NO_ENTER = False
+
+
 def confirm(message: str) -> None:
-    """运动前的确认: 回车继续, Ctrl+C 取消."""
+    """运动前的确认: 回车继续, Ctrl+C 取消. run --no-enter 时不问, 直接继续."""
+    if _NO_ENTER:
+        print(f"[no-enter] {message} -> 继续", flush=True)
+        return
     input(f"{message}  [回车继续, Ctrl+C 取消] ")
 
 
@@ -193,9 +199,18 @@ def cmd_teach_record(args, cfg):
 
 
 def cmd_run(args, cfg):
-    """拍照 + 估物体位姿 + 应用 T_correction -> 移到目标末端位姿 -> 回拍照点."""
+    """拍照 + 估物体位姿 + 应用 T_correction -> 移到目标末端位姿 -> 闭合夹爪 -> 回拍照点.
+
+    只有 task.yaml 写了 gripper_close 时才闭合夹爪 (同样回车确认).
+    target_dy / target_dz: 算出的目标位姿在 base 系下 y / z 加偏移; post_close_dz: 闭合夹爪后沿 base 系 z 再走一步.
+    """
     from grasp.pipeline import perceive_target
     from grasp.robot import close_arm, open_arm
+
+    global _NO_ENTER
+    _NO_ENTER = bool(getattr(args, "no_enter", False))
+    if _NO_ENTER:
+        print("[run] --no-enter: 全程不再回车确认, 每一步直接执行 (Ctrl+C 仍可随时中止)")
 
     task = load_task(args.task, cfg)
     if not task.template.exists():
@@ -217,11 +232,25 @@ def cmd_run(args, cfg):
                                                      save_dir=run_dir, T_correction=T_correction)
         save_transform(run_dir / "04_photo_flange.npy", T_base_flange, title="拍照时刻法兰位姿 (base 系)")
 
+        if task.target_dy or task.target_dz:
+            T_target = T_target.copy()
+            T_target[1, 3] += task.target_dy
+            T_target[2, 3] += task.target_dz
+            print(f"[pose] 目标偏移 dy={task.target_dy:+.3f} dz={task.target_dz:+.3f} m -> {format_pose(T_target)}")
+
         dpos, dang = pose_delta(T_base_flange, T_target)
         print(f"\n目标末端位姿 {format_pose(T_target)}")
         print(f"相对拍照位: 平移 {dpos * 1000:.0f} mm, 旋转 {dang:.0f} deg")
         confirm("移动到目标末端位姿?")
         arm.move_cart(T_target)
+        if task.gripper_close is not None:
+            confirm(f"闭合夹爪到 {task.gripper_close} m?")
+            arm.set_gripper(task.gripper_close)
+        if task.post_close_dz:
+            T_after = T_target.copy()
+            T_after[2, 3] += task.post_close_dz
+            confirm(f"沿 base 系 z 移动 {task.post_close_dz:+.2f} m?")
+            arm.move_cart(T_after)
         confirm("已到目标位姿. 回拍照点?")
         arm.move_cart(T_base_flange)
     finally:

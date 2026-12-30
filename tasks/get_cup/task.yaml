@@ -1,0 +1,9 @@
+# 示例: prompt 分割不出来时, 用标注图做视觉示例.
+arm: right
+exemplar:
+  image: snap_20261230_181714_rgb_upright.png
+  annotation: snap_20261230_181714_rgb_upright_box.json
+gripper_close: 0.050
+target_dz: 0.010         # 算出的目标末端位姿 z 再加 0.02 m (base 系)
+target_dy: -0.015        # 算出的目标末端位姿 y 再加 -0.02 m (base 系)
+post_close_dz: -0.15    # 闭合夹爪后沿 base 系 z 再移动 -0.15 m

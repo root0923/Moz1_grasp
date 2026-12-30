@@ -22,7 +22,7 @@ motion:
   max_joint_speed: 0.35        # rad/s
   min_duration: 2.0            # s
   settle_time: 0.5             # s, 运动结束后等稳再读位姿
-  max_tracking_err: 0.05       # m, 流式过程中末端落后设定值超过此值则中止
+  max_tracking_err: 0.10       # m, 流式过程中末端落后设定值超过此值则中止
   max_joint_tracking_err: 0.30 # rad, 同上 (关节运动)
   track_check_period: 0.1      # s, 多久比对一次实际位姿与设定值
   pos_tol: 0.005               # m, 到位判定

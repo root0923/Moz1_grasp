@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from grasp.robot import GRIPPER_MAX, GRIPPER_MIN
+
 ROOT = Path(__file__).resolve().parent.parent  # grasp_ws/
 TASKS_DIR = ROOT / "tasks"
 CONFIG_PATH = ROOT / "config" / "default.yaml"
@@ -87,6 +89,10 @@ class Task:
     correction: Path
     photo_joints: Path
     teach_dir: Path
+    gripper_close: float | None  # 闭合夹爪到的开度 (m); None = run 流程里不闭合夹爪
+    target_dy: float             # 目标末端位姿 y 的偏移 (base 系, m)
+    target_dz: float             # 目标末端位姿 z 的偏移 (base 系, m)
+    post_close_dz: float         # 闭合夹爪后沿 base 系 z 的移动量 (m); 0 = 不动
 
 
 def load_task(name: str, cfg) -> Task:
@@ -102,6 +108,12 @@ def load_task(name: str, cfg) -> Task:
     prompt = data.get("prompt")
     if not prompt and exemplar is None:
         raise SystemExit(f"{path}: 必须写 prompt (SAM3 文本提示词), 或写 exemplar (示例图提示):\n{EXEMPLAR_EXAMPLE}")
+    gripper_close = data.get("gripper_close")
+    if gripper_close is not None:
+        gripper_close = float(gripper_close)
+        if not GRIPPER_MIN <= gripper_close <= GRIPPER_MAX:
+            raise SystemExit(f"{path}: gripper_close (闭合夹爪到的开度, m) 应在 "
+                             f"[{GRIPPER_MIN}, {GRIPPER_MAX}] 内, 实际 {gripper_close!r}")
     return Task(
         name=name,
         arm=arm,
@@ -116,4 +128,8 @@ def load_task(name: str, cfg) -> Task:
         correction=task_dir / "04_grasp_correction.npy",
         photo_joints=task_dir / "photo_joints.npy",
         teach_dir=task_dir / "teach",
+        gripper_close=gripper_close,
+        target_dy=float(data.get("target_dy") or 0.0),
+        target_dz=float(data.get("target_dz") or 0.0),
+        post_close_dz=float(data.get("post_close_dz") or 0.0),
     )

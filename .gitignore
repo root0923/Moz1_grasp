@@ -4,4 +4,5 @@ wheelhouse/
 tasks/*/template_debug/
 tasks/*/run_*/
 tasks/*/template.raw.ply
+snapshots/
 .vscode

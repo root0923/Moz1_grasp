@@ -44,6 +44,13 @@ def _no_args(p):
     return p
 
 
+def _run_args(p):
+    _task_arg(p)
+    p.add_argument("--no-enter", action="store_true",
+                   help="全程不再回车确认, 自动连续执行到结束 (Ctrl+C 仍可中止)")
+    return p
+
+
 COMMANDS = {
     "template": (
         "拍一帧 + SAM3 分割 + 点云, 做 ICP 模板 tasks/<task>/template.ply",
@@ -58,8 +65,9 @@ COMMANDS = {
         _task_arg,
     ),
     "run": (
-        "拍照 + 估物体位姿 + 应用 T_correction, 移到目标末端位姿, 再回拍照点",
-        _task_arg,
+        "拍照 + 估物体位姿 + 应用 T_correction, 移到目标末端位姿 (target_dy/target_dz 偏移), 闭合夹爪 (gripper_close), "
+        "沿 z 再走 post_close_dz, 再回拍照点",
+        _run_args,
     ),
     "move": (
         "单步运动测试: --dx/--dy/--dz/--drx/--dry/--drz 相对移动 (base 系), "

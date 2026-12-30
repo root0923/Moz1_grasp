@@ -110,6 +110,25 @@ def test_config(tmp: Path):
                 and task.hand_eye_path.name == "hand_eye_right.json"
                 and task.icp_voxel_size == cfg.cloud.icp_voxel_size
                 and task.correction == task_dir / "04_grasp_correction.npy")
+    ok &= check("load_task 不写 gripper_close = 不闭合夹爪", task.gripper_close is None)
+
+    (task_dir / "task.yaml").write_text('arm: right\nprompt: "cup"\ngripper_close: 0.0581\n')
+    task = load_task("demo", cfg)
+    ok &= check("load_task gripper_close", task.gripper_close == 0.0581
+                and task.target_dz == 0.0 and task.post_close_dz == 0.0)
+
+    (task_dir / "task.yaml").write_text(
+        'arm: right\nprompt: "cup"\ntarget_dy: -0.01\ntarget_dz: 0.02\npost_close_dz: -0.15\n')
+    task = load_task("demo", cfg)
+    ok &= check("load_task target_dy / target_dz / post_close_dz",
+                task.target_dy == -0.01 and task.target_dz == 0.02 and task.post_close_dz == -0.15)
+
+    (task_dir / "task.yaml").write_text('arm: right\nprompt: "cup"\ngripper_close: 0.581\n')
+    try:
+        load_task("demo", cfg)
+        ok &= check("gripper_close 超出行程时报错", False, "没报错")
+    except SystemExit as e:
+        ok &= check("gripper_close 超出行程时报错", True, str(e).splitlines()[0][:70])
     return ok
 
 
